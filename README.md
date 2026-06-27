@@ -1,20 +1,20 @@
 # Sorting Algorithm Benchmarker
 
-A C++ tool that implements five sorting algorithms from scratch, verifies their correctness through a built-in test suite, and benchmarks their real-world performance across different input sizes.
+A C++ tool that implements five sorting algorithms from scratch, validates correctness across 40 test cases, and benchmarks performance across three input distributions (random, sorted, reversed) to expose best- and worst-case behavior in practice.
 
 ## Algorithms
 
-| Algorithm | Time Complexity | Space | Notes |
-|---|---|---|---|
-| Bubble Sort | O(n²) | O(1) | Early-exit optimization for sorted input |
-| Insertion Sort | O(n²) | O(1) | Efficient for small or nearly-sorted data |
-| Merge Sort | O(n log n) | O(n) | Stable sort, consistent performance |
-| Quick Sort | O(n log n) avg | O(log n) | Median-of-three pivot to avoid worst case |
-| std::sort | O(n log n) | O(log n) | Baseline: introsort hybrid in most STL implementations |
+| Algorithm      | Average      | Worst        | Space    | Notes                                        |
+|----------------|--------------|--------------|----------|----------------------------------------------|
+| Bubble Sort    | O(n²)        | O(n²)        | O(1)     | Early-exit on sorted input (O(n) best case)  |
+| Insertion Sort | O(n²)        | O(n²)        | O(1)     | O(n) best case; fast on nearly-sorted data   |
+| Merge Sort     | O(n log n)   | O(n log n)   | O(n)     | Stable; performance is input-independent     |
+| Quick Sort     | O(n log n)   | O(n²)        | O(log n) | Median-of-three pivot eliminates worst case  |
+| std::sort      | O(n log n)   | O(n log n)   | O(log n) | Baseline: IntroSort hybrid (GCC libstdc++)   |
 
 ## Design
 
-The project uses an abstract `Sorter` base class that each algorithm extends:
+An abstract `Sorter` base class defines the interface each algorithm implements:
 
 ```
 Sorter (abstract)
@@ -25,27 +25,35 @@ Sorter (abstract)
 └── STLSorter
 ```
 
-`Benchmark` and `TestSuite` work against the `Sorter` interface — adding a new algorithm requires only a new subclass, nothing else changes.
+`Benchmark` and `TestSuite` only ever interact with the `Sorter` interface — adding a new algorithm requires one new subclass and nothing else changes.
 
 ## Build & Run
 
-```bash
-make run
-```
-
-Or separately:
+Requires g++ with C++17 support.
 
 ```bash
-make        # compile
-./bin/sort-bench
+make run     # compile and run
+make         # compile only
+make clean   # remove build artifacts
 ```
 
-Requires g++ with C++17 support. Clean with `make clean`.
+The binary is written to `bin/sort-bench`.
 
 ## Sample Output
 
 ```
+============================================
+   Sorting Algorithm Benchmarker
+============================================
+
+  TEST SUITE
+============================================================
+  [PASS] Bubble Sort       Empty array
+  [PASS] Bubble Sort       Already sorted
+  ...
   Results: 40 passed, 0 failed
+
+Running benchmarks...
 
   Random Input  (avg ± stddev over 10 runs)
 ==============================================================================
@@ -81,7 +89,17 @@ std::sort              0.01 ± 0.00 ms     0.09 ± 0.03 ms     1.39 ± 0.25 ms
 ==============================================================================
 ```
 
-Each benchmark runs 10 iterations (plus one untimed warmup) per input size and reports the mean and standard deviation. Three input distributions expose best/worst-case behavior: Bubble Sort and Insertion Sort hit their O(n) best case on sorted input, while median-of-three QuickSort stays fast on all distributions. O(n²) algorithms are skipped at n=100,000 to avoid multi-minute runtimes.
+Each benchmark runs one untimed warmup pass followed by 10 timed iterations, reporting mean and standard deviation. O(n²) algorithms are skipped at n=100,000 to avoid multi-minute runtimes.
+
+## Key Observations
+
+**Bubble Sort and Insertion Sort are O(n) on sorted input.** Both show ~0ms at n=10,000. Bubble Sort's early-exit detects no swaps and stops after one pass; Insertion Sort's inner loop never executes when each element is already in place.
+
+**Median-of-three pivot makes sorted input QuickSort's *best* case, not its worst.** Naive QuickSort degrades to O(n²) on sorted arrays because the pivot always lands at one end. With median-of-three, the pivot is close to the true median, producing near-even splits — 4.36ms vs 15.09ms at n=100,000 (3.5× faster than random).
+
+**Merge Sort's time is input-independent.** It divides and merges unconditionally, so all three distributions produce similar results. The tradeoff is O(n) extra memory and slightly higher constant factors than QuickSort.
+
+**std::sort dominates on nearly-ordered data.** GCC's IntroSort switches to Insertion Sort for small subarrays and HeapSort if recursion depth exceeds 2·log(n). On reversed input at n=100,000 it runs in 1.39ms — nearly 5× faster than this QuickSort implementation — because Insertion Sort's branch predictor overhead disappears when the data is structured.
 
 ## Project Structure
 
@@ -94,8 +112,8 @@ sorting-benchmarker/
 │   ├── MergeSorter.h
 │   ├── QuickSorter.h
 │   ├── STLSorter.h
-│   ├── Benchmark.h         # Timing and table output
-│   └── TestSuite.h         # Correctness tests
+│   ├── Benchmark.h         # Timing and statistical reporting
+│   └── TestSuite.h         # Correctness test runner
 ├── src/
 │   └── *.cpp
 └── Makefile
